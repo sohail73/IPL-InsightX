@@ -9,6 +9,9 @@ venv/
 
 data/raw/*
 data/processed/*
+!data/processed/matches.csv
+!data/processed/balls.csv
+!data/processed/players.csv
 models/*.pkl
 models/*.json
 
