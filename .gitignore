@@ -6,20 +6,18 @@ venv/
 .ipynb_checkpoints/
 .virtual_documents/
 
-
+# Raw data stays local. The 3 processed files the app needs are committed.
 data/raw/*
 data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
 !data/processed/matches.csv
 !data/processed/balls.csv
 !data/processed/players.csv
-models/*.pkl
-models/*.json
 
-# Secrets / local DB
+# Models are committed so the app works on the cloud
+!models/.gitkeep
+
+# Secrets and local database
 .env
 *.db
-
-
-!data/raw/.gitkeep
-!data/processed/.gitkeep
-!models/.gitkeep
