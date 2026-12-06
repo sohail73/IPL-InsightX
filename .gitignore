@@ -4,17 +4,19 @@ __pycache__/
 .venv/
 venv/
 .ipynb_checkpoints/
+.virtual_documents/
 
-# Data aur models (badi files)
+
 data/raw/*
 data/processed/*
 models/*.pkl
+models/*.json
 
-# Secrets
+# Secrets / local DB
 .env
 *.db
 
-# Folders track karne ke liye
+
 !data/raw/.gitkeep
 !data/processed/.gitkeep
 !models/.gitkeep
