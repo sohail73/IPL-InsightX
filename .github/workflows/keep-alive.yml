@@ -1,0 +1,33 @@
+# Keeps the free-tier deployments from sleeping before a recruiter opens them.
+#
+# Setup: GitHub repo > Settings > Secrets and variables > Actions > Variables tab, add
+#   STREAMLIT_APP_URL   e.g. https://ipl-insightx.streamlit.app
+#   API_URL             optional, e.g. https://ipl-insightx-api.onrender.com (leave it out if you do not mind
+#                       that visitors wake the API themselves with the "Wake up the API" button)
+#
+# Streamlit Community Cloud sleeps an app after 12 hours without a visit, so a visit every 6 hours is enough.
+name: Keep apps awake
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"      # minute 17 of every 6th hour (UTC)
+  workflow_dispatch:             # also lets you run it by hand from the Actions tab
+
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install a headless browser
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+      - name: Visit the app and the API
+        run: python scripts/keep_alive.py
+        env:
+          STREAMLIT_APP_URL: ${{ vars.STREAMLIT_APP_URL }}
+          API_URL: ${{ vars.API_URL }}
