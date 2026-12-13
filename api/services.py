@@ -8,13 +8,12 @@ from __future__ import annotations
 
 import json
 import re
-from functools import lru_cache
+from functools import lru_cache, wraps
 
 import pandas as pd
 
 from src import stats
-from src.data import TEAMS, TEAM_FULL, get_balls, get_innings, get_matches, get_players
-from src.live_model import FEATURES, load_bundle, predict_state
+from src.data import TEAMS, TEAM_FULL, _release_memory, get_balls, get_innings, get_matches, get_players
 
 
 class NotFound(Exception):
@@ -23,6 +22,16 @@ class NotFound(Exception):
 
 class Unavailable(Exception):
     pass
+
+
+def _release(fn):
+    """After a heavy one-time computation, give the freed memory back to the OS (small free-tier hosts)."""
+    @wraps(fn)
+    def inner(*args, **kwargs):
+        out = fn(*args, **kwargs)
+        _release_memory()
+        return out
+    return inner
 
 
 def records(df: pd.DataFrame) -> list[dict]:
@@ -34,26 +43,30 @@ def slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
-
+# ----------------------------------------------------------------------------
 # cached career tables (computed once, reused many times)
-
+# ----------------------------------------------------------------------------
 @lru_cache(maxsize=1)
+@_release
 def _career_bat():
     return stats.batting_summary(get_balls())
 
 
 @lru_cache(maxsize=1)
+@_release
 def _career_bowl():
     return stats.bowling_summary(get_balls())
 
 
 @lru_cache(maxsize=1)
+@_release
 def _bat_by_season():
     b = get_balls()
     return pd.concat([stats.batting_summary(g).assign(Season=s) for s, g in b.groupby("season")], ignore_index=True)
 
 
 @lru_cache(maxsize=1)
+@_release
 def _bowl_by_season():
     b = get_balls()
     return pd.concat([stats.bowling_summary(g).assign(Season=s) for s, g in b.groupby("season")], ignore_index=True)
@@ -113,9 +126,9 @@ def player_stats(name: str, season: int | None = None) -> dict:
             "bowling": records(bowl.drop(columns=["Player"]))}
 
 
-
+# ----------------------------------------------------------------------------
 # Teams
-
+# ----------------------------------------------------------------------------
 def _find_team(team: str) -> str:
     t = team.strip().lower()
     for sid, (full, short, _) in TEAMS.items():
@@ -157,9 +170,9 @@ def team_stats(team: str, season: int | None = None) -> dict:
             "wins_chasing": int(((tl["won"]) & (~tl["batted_first"])).sum())}
 
 
-
+# ----------------------------------------------------------------------------
 # Matches
-
+# ----------------------------------------------------------------------------
 _MATCH_COLS = ["match_id", "match_date", "season", "team1_name", "team2_name", "venue", "city",
                "toss_winner_name", "toss_decision", "winner", "result", "result_text",
                "first_innings_score", "second_innings_score", "player_of_match_name"]
@@ -200,9 +213,9 @@ def match_detail(match_id: int) -> dict:
     return info
 
 
-
+# ----------------------------------------------------------------------------
 # Seasons
-
+# ----------------------------------------------------------------------------
 def seasons_list() -> dict:
     s = stats.season_summary(get_matches(), get_balls())
     return {"total": len(s), "seasons": records(s[["Season", "Matches", "Runs", "Wickets", "Sixes", "Avg 1st Inns"]])}
@@ -224,8 +237,9 @@ def season_detail(year: int) -> dict:
     return row
 
 
+# ----------------------------------------------------------------------------
 # Venues
-
+# ----------------------------------------------------------------------------
 def venues_list() -> dict:
     v = stats.venue_summary(get_matches())
     v.insert(0, "id", v["Venue"].map(slugify))
@@ -246,9 +260,9 @@ def venue_detail(venue_id: str) -> dict:
     return out
 
 
-
+# ----------------------------------------------------------------------------
 # Leaderboards
-
+# ----------------------------------------------------------------------------
 def leaderboard(kind: str, season: int | None = None, limit: int = 10) -> dict:
     b = get_balls()
     if season:
@@ -262,10 +276,13 @@ def leaderboard(kind: str, season: int | None = None, limit: int = 10) -> dict:
     return {"cap": "orange" if kind == "orange" else "purple", "season": season, "leaders": records(t)}
 
 
+# ----------------------------------------------------------------------------
 # ML prediction
-
+# ----------------------------------------------------------------------------
 @lru_cache(maxsize=1)
+@_release
 def _bundle():
+    from src.live_model import load_bundle      # lazy import: scikit-learn is loaded only when needed (saves ~80 MB)
     return load_bundle()
 
 
@@ -278,6 +295,7 @@ def predict_win(batting_team, bowling_team, city, target, current_score, overs_c
     if bt not in bd["teams"] or bw not in bd["teams"]:
         raise NotFound(f"The model supports only the current teams: {', '.join(bd['teams'])}")
     balls = overs_completed * 6 + balls_in_over
+    from src.live_model import predict_state
     return predict_state(bd, bt, bw, city, target, current_score, balls, wickets_lost)
 
 

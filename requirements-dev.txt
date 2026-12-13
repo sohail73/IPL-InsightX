@@ -1,4 +1,8 @@
+# Local development: app + API dependencies, plus training and test tools
 -r requirements.txt
+-r requirements-api.txt
 xgboost>=2.0
 pytest>=8.0
 httpx>=0.27
+# optional: lets tests/test_postgres.py run a throw-away PostgreSQL server
+pgserver>=0.1.4

@@ -80,7 +80,7 @@ def home():
                 theme.html(theme.chips(tags))
                 st.page_link(pages[idx], label=label + "  →")
 
-    theme.html('<div class="cx-note">IPL InsightX | Developed by Sohail Khan</div>')
+    theme.html('<div class="cx-note">IPL InsightX | Python, Pandas, Scikit-learn, Plotly, Streamlit, FastAPI</div>')
 
 
 pages = [
@@ -92,6 +92,6 @@ pages = [
 all_pages = [st.Page(home, title="Home", icon=":material/home:", default=True)] + pages
 try:
     nav = st.navigation(all_pages, position="top")
-except TypeError:          
+except TypeError:           # older Streamlit has no top navigation -> falls back to the sidebar
     nav = st.navigation(all_pages)
 nav.run()

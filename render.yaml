@@ -1,0 +1,17 @@
+# Render Blueprint: deploys the FastAPI backend as a free web service.
+# Dashboard: New > Blueprint > pick this repository. Then fill in DATABASE_URL when asked.
+services:
+  - type: web
+    name: ipl-insightx-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-api.txt
+    startCommand: uvicorn api.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13"
+      - key: MALLOC_ARENA_MAX
+        value: "2"           # less memory fragmentation (important on the 512 MB free instance)
+      - key: DATABASE_URL
+        sync: false          # paste the PostgreSQL connection string (for example from Neon)

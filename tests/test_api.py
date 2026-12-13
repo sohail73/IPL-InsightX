@@ -86,6 +86,15 @@ def test_full_flow():
     assert client.get("/status").json()["endpoints"] == len(ENDPOINTS)
 
 
+def test_auth_rate_limit():
+    """Register/login are limited per IP (protection against signup spam and password guessing)."""
+    main.AUTH_ATTEMPTS_PER_MIN = 3
+    codes = [client.post("/auth/login", json={"email": "nobody@test.com", "password": "wrong-pass-1"}).status_code for _ in range(8)]
+    main.AUTH_ATTEMPTS_PER_MIN = 10
+    assert 429 in codes and codes[0] in (401, 429)
+
+
 if __name__ == "__main__":
     test_full_flow()
+    test_auth_rate_limit()
     print("API flow OK")

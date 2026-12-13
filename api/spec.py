@@ -33,7 +33,7 @@ def trim(obj, n=2):
 
 
 ENDPOINTS = [
-    #  Players
+    # ------------------------------------------------------------- Players
     {"category": "Players API", "method": "GET", "path": "/api/players", "summary": "List all players (with search)",
      "params": [P("search", "query", "string", False, "Search by name", "Kohli"),
                 P("limit", "query", "integer", False, "Max results (1-200)", 5),
@@ -113,7 +113,7 @@ def sample_response(ep, n=2):
         return {"note": f"Sample could not be generated yet: {exc}"}
 
 
-def curl_example(ep, base="https://api.iplinsightx.com", key="YOUR_API_KEY"):
+def curl_example(ep, base="http://localhost:8000", key="YOUR_API_KEY"):
     path = ep["path"]
     q = []
     body = {}

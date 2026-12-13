@@ -14,8 +14,9 @@ import pandas as pd
 from .data import PHASES
 
 
+# ----------------------------------------------------------------------------
 # Filters
-
+# ----------------------------------------------------------------------------
 def filter_balls(b, seasons=None, teams=None, venues=None, date_range=None,
                  phases=None, side="bat"):
     """side='bat' applies the team filter to the batting team, side='bowl' to the bowling team."""
@@ -48,9 +49,9 @@ def _safe_div(a, b):
     return np.where(b > 0, a / np.where(b == 0, 1, b), np.nan)
 
 
-
+# ----------------------------------------------------------------------------
 # Batting
-
+# ----------------------------------------------------------------------------
 BAT_COLS = ["Player", "Matches", "Innings", "Runs", "Balls", "Outs", "HS",
             "Average", "SR", "4s", "6s", "50s", "100s", "Boundary %"]
 
@@ -93,8 +94,9 @@ def consistency_table(b, min_innings=20) -> pd.DataFrame:
     return g.rename(columns={"batter": "Player"}).sort_values("Consistency", ascending=False).reset_index(drop=True)
 
 
+# ----------------------------------------------------------------------------
 # Bowling
-
+# ----------------------------------------------------------------------------
 BOWL_COLS = ["Player", "Matches", "Innings", "Overs", "Runs", "Wickets", "Economy",
              "Average", "SR", "Dots", "Dot %", "Best", "4W+"]
 
@@ -142,8 +144,9 @@ def season_caps(b):
     return bat.reset_index(drop=True), bw.reset_index(drop=True)
 
 
+# ----------------------------------------------------------------------------
 # Teams, toss, venues (match level)
-
+# ----------------------------------------------------------------------------
 def team_long(m) -> pd.DataFrame:
     """Convert the match table to a team-wise (long) format: two rows per match."""
     a = m.assign(team=m["team1_name"], opp=m["team2_name"])
@@ -236,7 +239,9 @@ def season_summary(m, b) -> pd.DataFrame:
     return g.reset_index().rename(columns={"season": "Season"})
 
 
+# ----------------------------------------------------------------------------
 # Phases (Powerplay 1-6, Middle 7-15, Death 16-20)
+# ----------------------------------------------------------------------------
 def phase_summary(b, by=None) -> pd.DataFrame:
     """Phase-wise avg runs, run rate, wickets, boundaries, dot %. by='team_bat' -> team-wise."""
     keys = ([by] if by else []) + ["match_id", "innings", "phase"]
@@ -274,7 +279,9 @@ def bowler_phase(b, bowler) -> pd.DataFrame:
     return g.sort_values("phase").rename(columns={"phase": "Phase"}).reset_index(drop=True)
 
 
+# ----------------------------------------------------------------------------
 # Generic builder (used by the Custom Explorer)
+# ----------------------------------------------------------------------------
 METRICS = {
     "Runs": ("sum", "batter_runs"),
     "Balls Faced": ("sum", "ball_faced"),

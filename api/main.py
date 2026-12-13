@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import os
 import sys
+import time
+from collections import defaultdict, deque
 from datetime import timedelta
 from pathlib import Path
 
@@ -42,8 +44,9 @@ api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 bearer = HTTPBearer(auto_error=False)
 
 
+# ----------------------------------------------------------------------------
 # Uniform error format:  {"error": {"status": 404, "message": "..."}}
-
+# ----------------------------------------------------------------------------
 def _err(status: int, message: str, headers: dict | None = None):
     return JSONResponse({"error": {"status": status, "message": message}}, status_code=status, headers=headers)
 
@@ -70,8 +73,9 @@ async def unavailable_exc(_, exc):
     return _err(503, str(exc))
 
 
+# ----------------------------------------------------------------------------
 # API key auth + limits (only for /api/*)
-
+# ----------------------------------------------------------------------------
 def require_api_key(request: Request, key: str | None = Security(api_key_header)):
     if not key:
         raise HTTPException(401, "API key missing. Send your key in the 'X-API-Key' header.")
@@ -104,8 +108,9 @@ async def log_usage(request: Request, call_next):
     return response
 
 
+# ----------------------------------------------------------------------------
 # Public
-
+# ----------------------------------------------------------------------------
 @app.get("/health", tags=["Public"])
 def health():
     return {"status": "ok"}
@@ -116,10 +121,28 @@ def status():
     with db.conn() as c:
         total = c.execute("SELECT COUNT(*) FROM usage").fetchone()[0]
     return {**sv.status(), "endpoints": ENDPOINT_COUNT, "total_requests": total,
-            "free_monthly_limit": FREE_MONTHLY_LIMIT, "rate_limit_per_min": RATE_PER_MIN}
+            "free_monthly_limit": FREE_MONTHLY_LIMIT, "rate_limit_per_min": RATE_PER_MIN,
+            "database": db.backend()}
 
 
+# ----------------------------------------------------------------------------
 # Developer account: register / login / key management / usage
+# ----------------------------------------------------------------------------
+AUTH_ATTEMPTS_PER_MIN = int(os.environ.get("IPL_AUTH_ATTEMPTS_PER_MIN", 10))
+_auth_hits: dict[str, deque] = defaultdict(deque)
+
+
+def auth_rate_limit(request: Request):
+    """Public API protection: at most N register/login attempts per minute per client IP."""
+    fwd = request.headers.get("x-forwarded-for", "")
+    ip = fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown")
+    now = time.time()
+    hits = _auth_hits[ip]
+    while hits and now - hits[0] > 60:
+        hits.popleft()
+    if len(hits) >= AUTH_ATTEMPTS_PER_MIN:
+        raise HTTPException(429, "Too many attempts. Please wait a minute and try again.", headers={"Retry-After": "60"})
+    hits.append(now)
 
 class Register(BaseModel):
     email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -151,7 +174,7 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -
     return {"id": r["id"], "email": r["email"], "name": r["name"]}
 
 
-@app.post("/auth/register", status_code=201, tags=["Developer Account"])
+@app.post("/auth/register", status_code=201, tags=["Developer Account"], dependencies=[Depends(auth_rate_limit)])
 def register(body: Register):
     with db.conn() as c:
         if c.execute("SELECT 1 FROM users WHERE email=?", (body.email.lower(),)).fetchone():
@@ -162,7 +185,7 @@ def register(body: Register):
     return {"token": _session(uid), "email": body.email.lower(), "name": body.name}
 
 
-@app.post("/auth/login", tags=["Developer Account"])
+@app.post("/auth/login", tags=["Developer Account"], dependencies=[Depends(auth_rate_limit)])
 def login(body: Login):
     with db.conn() as c:
         u = c.execute("SELECT id, name, password_hash FROM users WHERE email=?", (body.email.lower(),)).fetchone()
@@ -237,9 +260,9 @@ def usage(user=Depends(current_user)):
             "error_requests": errors, "daily": daily, "top_endpoints": top, "recent": recent, "recent_errors": errs}
 
 
-
+# ----------------------------------------------------------------------------
 # Data API  (X-API-Key required)
-
+# ----------------------------------------------------------------------------
 auth = [Depends(require_api_key)]
 
 

@@ -21,3 +21,6 @@ data/processed/*
 # Secrets and local database
 .env
 *.db
+
+# Local Streamlit secrets
+.streamlit/secrets.toml

@@ -22,16 +22,28 @@ from src.data import get_matches
 
 ui.header("IPL InsightX", "Explore, test and integrate IPL data and machine learning APIs into your own applications.", accent="Developer API", label="Page 4")
 
-API_URL = st.sidebar.text_input("API base URL", os.environ.get("IPL_API_URL", "http://localhost:8000")).rstrip("/")
+def default_api_url() -> str:
+    """API address: env var IPL_API_URL, then Streamlit secrets, then local development."""
+    url = os.environ.get("IPL_API_URL", "")
+    if not url:
+        try:
+            url = st.secrets.get("IPL_API_URL", "")
+        except Exception:           # no secrets file
+            url = ""
+    return (url or "http://localhost:8000").rstrip("/")
+
+
+API_URL = st.sidebar.text_input("API base URL", default_api_url()).rstrip("/")
+IS_LOCAL = "localhost" in API_URL or "127.0.0.1" in API_URL
 st.sidebar.caption("Local: `uvicorn api.main:app --reload --port 8000`")
 ss = st.session_state
 
 
-def call(method, path, headers=None, json_body=None, params=None):
+def call(method, path, headers=None, json_body=None, params=None, timeout=60):
     """Returns (ok, status, data, ms). ok=False on a network error."""
     t = time.time()
     try:
-        r = requests.request(method, API_URL + path, headers=headers, json=json_body, params=params, timeout=15)
+        r = requests.request(method, API_URL + path, headers=headers, json=json_body, params=params, timeout=timeout)
         try:
             data = r.json()
         except ValueError:
@@ -49,7 +61,7 @@ def err_text(data, default="Request failed"):
 
 @st.cache_data(ttl=10, show_spinner=False)
 def api_status(url):
-    ok, code, data, _ = call("GET", "/status")
+    ok, code, data, _ = call("GET", "/status", timeout=8)
     return data if ok and code == 200 else None
 
 
@@ -69,7 +81,19 @@ with tabs[0]:
              ("Total API Requests", f"{status['total_requests']:,}" if status else "-"),
              ("Services", len(CATEGORIES)), ("ML Model", "Loaded" if status and status.get("model_loaded") else "Not loaded")])
     if not status:
-        st.error(f"The API is not running at `{API_URL}`. Start it in a terminal with:  `uvicorn api.main:app --reload --port 8000`")
+        if IS_LOCAL:
+            st.error(f"The API is not running at `{API_URL}`. Start it in a terminal with:  `uvicorn api.main:app --reload --port 8000`")
+        else:
+            st.warning(f"The API at `{API_URL}` did not answer. Free hosting puts a service to sleep when it is idle; "
+                       "waking it up can take about a minute.")
+            if st.button("Wake up the API", type="primary"):
+                with st.spinner("Waking up the API..."):
+                    call("GET", "/health", timeout=100)
+                api_status.clear()
+                st.rerun()
+    elif status.get("database") == "sqlite" and not IS_LOCAL:
+        st.info("This API uses a temporary SQLite file, so accounts and keys are lost when the server restarts. "
+                "Set DATABASE_URL to a PostgreSQL database to keep them.")
     st.subheader("Available services")
     svc = pd.DataFrame([{"Service": c, "Endpoints": sum(1 for e in ENDPOINTS if e["category"] == c)} for c in CATEGORIES])
     ui.table(svc)
@@ -93,7 +117,7 @@ with tabs[1]:
             else:
                 st.write("No parameters.")
             st.write("**Example request**")
-            st.code(curl_example(ep), language="bash")
+            st.code(curl_example(ep, base=API_URL), language="bash")
             st.write("**Example JSON response** (generated from real data, long lists are shortened)")
             st.json(sample_response(ep), expanded=False)
             errs = {**ep["errors"], **COMMON_ERRORS}
@@ -205,13 +229,12 @@ with tabs[3]:
 
 # =================================================== INTEGRATION GUIDE
 with tabs[4]:
-    st.write("Examples of using the API in your own project. Replace `BASE_URL` with your API URL "
-             "(local testing: `http://localhost:8000`).")
+    st.write("Examples of using the API in your own project. `BASE_URL` is the address of the API shown in the sidebar.")
     py, js, rc, cu = st.tabs(["Python", "JavaScript", "React", "cURL"])
     with py:
         st.code('''import requests
 
-BASE_URL = "https://api.iplinsightx.com"
+BASE_URL = "__BASE_URL__"
 headers = {"X-API-Key": "YOUR_API_KEY"}
 
 # 1) Player stats
@@ -222,18 +245,18 @@ print(r.json())
 # 2) Live win probability (POST)
 body = {"batting_team": "MI", "bowling_team": "CSK", "city": "Mumbai", "target": 186,
         "current_score": 100, "overs_completed": 12, "balls_in_over": 0, "wickets_lost": 3}
-print(requests.post(f"{BASE_URL}/api/predict/win", json=body, headers=headers).json())''', language="python")
+print(requests.post(f"{BASE_URL}/api/predict/win", json=body, headers=headers).json())'''.replace("__BASE_URL__", API_URL), language="python")
     with js:
-        st.code('''const BASE_URL = "https://api.iplinsightx.com";
+        st.code('''const BASE_URL = "__BASE_URL__";
 const headers = { "X-API-Key": "YOUR_API_KEY" };
 
 const res = await fetch(`${BASE_URL}/api/leaderboards/orange-cap?season=2024&limit=5`, { headers });
 if (!res.ok) throw new Error((await res.json()).error.message);
-console.log(await res.json());''', language="javascript")
+console.log(await res.json());'''.replace("__BASE_URL__", API_URL), language="javascript")
     with rc:
         st.code('''import { useEffect, useState } from "react";
 
-const BASE_URL = "https://api.iplinsightx.com";
+const BASE_URL = "__BASE_URL__";
 
 export default function OrangeCap() {
   const [rows, setRows] = useState([]);
@@ -245,10 +268,10 @@ export default function OrangeCap() {
       .then((d) => setRows(d.leaders || []));
   }, []);
   return <ul>{rows.map((p) => <li key={p.Player}>{p.Player}: {p.Runs}</li>)}</ul>;
-}''', language="javascript")
+}'''.replace("__BASE_URL__", API_URL), language="javascript")
         st.caption("In production, do not put the key in frontend code; call the API from your own backend, otherwise the key becomes public.")
     with cu:
-        st.code(curl_example(next(e for e in ENDPOINTS if e["path"] == "/api/players")), language="bash")
+        st.code(curl_example(next(e for e in ENDPOINTS if e["path"] == "/api/players"), base=API_URL), language="bash")
     st.markdown("**Tips:** on a `429`, wait for the `Retry-After` header. Use `limit` and `offset` to paginate lists. "
                 "Errors always use the format `{ \"error\": { \"status\", \"message\" } }`.")
 

@@ -47,8 +47,9 @@ STAGES = [("Overs 1-5", 1, 30), ("Overs 6-10", 31, 60), ("Overs 11-15", 61, 90),
           ("Overs 16-18", 91, 108), ("Overs 19-20", 109, 120)]
 
 
+# ----------------------------------------------------------------------------
 # 1) Dataset
-
+# ----------------------------------------------------------------------------
 def _state_features(score, wickets_lost, balls_bowled, target):
     """The same formulas are used for training, replay and live prediction."""
     score = np.asarray(score, dtype=float)
@@ -100,8 +101,9 @@ def build_chase_frame(m=None, b=None, only_current=True, drop_trivial=True, matc
     return ch.reset_index(drop=True)
 
 
+# ----------------------------------------------------------------------------
 # 2) Training
-
+# ----------------------------------------------------------------------------
 def make_pipeline(model) -> Pipeline:
     pre = ColumnTransformer([
         ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), CAT),
@@ -217,8 +219,9 @@ def train_and_save(verbose=True) -> dict:
     return metrics
 
 
+# ----------------------------------------------------------------------------
 # 3) Prediction
-
+# ----------------------------------------------------------------------------
 def load_bundle():
     if not MODEL_PATH.exists():
         return None

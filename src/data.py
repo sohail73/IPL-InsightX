@@ -16,6 +16,7 @@ Cleaning done here:
 from __future__ import annotations
 
 import os
+import gc
 from functools import lru_cache
 from pathlib import Path
 
@@ -26,10 +27,10 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = Path(os.environ.get("IPL_DATA_DIR", ROOT / "data" / "processed"))
 RAW_DIR = ROOT / "data" / "raw"
 
-
+# ----------------------------------------------------------------------------
 # Teams: id -> (full name, short name, chart color)
 # Deccan Chargers is counted under Sunrisers Hyderabad (id 2), as in the aliases file
-
+# ----------------------------------------------------------------------------
 TEAMS = {
     1: ("Royal Challengers Bengaluru", "RCB", "#8B0000"),
     2: ("Sunrisers Hyderabad", "SRH", "#FB8500"),
@@ -54,9 +55,9 @@ CURRENT_TEAMS = ["CSK", "MI", "RCB", "KKR", "DC", "PBKS", "RR", "SRH", "LSG", "G
 
 PHASES = ["Powerplay", "Middle", "Death"]     # overs 1-6, 7-15, 16-20
 
-
+# ----------------------------------------------------------------------------
 # Venue cleaning: (substring in lowercase, canonical name). Order matters.
-
+# ----------------------------------------------------------------------------
 _VENUE_RULES = [
     ("arun jaitley", "Arun Jaitley Stadium, Delhi"),
     ("feroz shah", "Arun Jaitley Stadium, Delhi"),
@@ -216,7 +217,18 @@ def load_data() -> dict:
     inn = inn.join(info, on="match_id")
     b = b.drop(columns=["team_batting", "team_bowling", "is_wide_ball", "is_no_ball",
                         "wide_ball_runs", "no_ball_runs", "is_super_over", "is_wicket"])
+    _release_memory()
     return {"matches": m, "balls": b.reset_index(drop=True), "innings": inn, "players": p}
+
+
+def _release_memory():
+    """Return freed memory to the OS (matters on small hosts such as a 512 MB free instance)."""
+    gc.collect()
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6").malloc_trim(0)      # Linux only; silently skipped elsewhere
+    except Exception:
+        pass
 
 
 def get_matches() -> pd.DataFrame:
